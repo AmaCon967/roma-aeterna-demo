@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Roma Aeterna">
+<title>Roma Aeterna</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  background: #1A0A00;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* SCHERMATE */
+.screen { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* === MAPPA LIVELLI === */
+#map-screen {
+  background: linear-gradient(to bottom, #0D0500, #1A0A00, #2A1A10);
+  padding-top: env(safe-area-inset-top);
+}
+.map-header { text-align: center; padding: 8px 12px 0; flex-shrink: 0; }
+.map-title {
+  font-size: 22px; font-weight: bold; letter-spacing: 5px;
+  background: linear-gradient(90deg, #DAA520, #FFF8DC, #DAA520);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.map-divider {
+  width: 140px; height: 1.5px; margin: 2px auto;
+  background: linear-gradient(90deg, transparent, #DAA520, transparent);
+}
+.map-subtitle { color: rgba(218,165,32,0.6); font-size: 11px; letter-spacing: 1px; margin-top: 2px; }
+.music-toggle {
+  position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 14px; z-index: 100;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(139,0,0,0.7); border: 1.5px solid rgba(218,165,32,0.5);
+  color: #DAA520; font-size: 18px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.music-toggle.off { opacity: 0.4; }
+.pyramid {
+  flex: 1; overflow-y: auto; padding: 8px 12px; display: flex;
+  flex-direction: column; align-items: center; gap: 5px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* Tile livello */
+.level-tile {
+  display: flex; align-items: center; padding: 10px 14px;
+  border-radius: 12px; cursor: pointer; transition: all 0.3s;
+}
+.level-tile.locked {
+  background: #1A1A1A; border: 1.5px solid rgba(255,255,255,0.08);
+  cursor: default; opacity: 0.7;
+}
+.level-tile.available {
+  background: rgba(139,0,0,0.47); border: 2px solid #DAA520;
+  box-shadow: 0 0 10px rgba(218,165,32,0.12);
+}
+.level-tile.completed {
+  background: #1B4332; border: 1.5px solid #2D6A4F;
+}
+.level-num {
+  width: 28px; height: 28px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; font-weight: bold; font-size: 13px;
+  flex-shrink: 0;
+}
+.locked .level-num { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+.available .level-num { background: rgba(139,0,0,0.7); border: 1px solid rgba(218,165,32,0.47); color: #DAA520; }
+.completed .level-num { background: rgba(139,0,0,0.7); border: 1px solid rgba(218,165,32,0.47); color: #DAA520; }
+.level-name {
+  flex: 1; margin-left: 12px; font-size: 13px; font-weight: bold; letter-spacing: 1.5px;
+}
+.locked .level-name { color: rgba(255,255,255,0.85); }
+.available .level-name, .completed .level-name { color: #fff; }
+.level-icon { font-size: 16px; flex-shrink: 0; }
+
+/* Imperatore tile */
+.emperor-tile {
+  width: 50%; padding: 10px 10px; border-radius: 14px; text-align: center;
+  cursor: pointer; transition: all 0.3s; margin-bottom: 0;
+}
+.emperor-tile.locked { background: #1A1A1A; border: 2.5px solid rgba(255,255,255,0.15); cursor: default; }
+.emperor-tile.available { background: #3A1500; border: 2.5px solid #DAA520; box-shadow: 0 0 16px rgba(218,165,32,0.16); }
+.emperor-tile.completed { background: #1B4332; border: 2.5px solid #DAA520; box-shadow: 0 0 16px rgba(218,165,32,0.24); }
+.emperor-icon { font-size: 22px; }
+.emperor-name { font-size: 12px; font-weight: bold; letter-spacing: 2px; margin-top: 3px; }
+.emperor-tile.locked .emperor-name { color: rgba(255,255,255,0.85); }
+.emperor-tile.available .emperor-name, .emperor-tile.completed .emperor-name { color: #DAA520; }
+.emperor-sub { font-size: 10px; margin-top: 1px; }
+.emperor-tile.locked .emperor-sub { color: rgba(255,255,255,0.6); }
+.emperor-tile.available .emperor-sub, .emperor-tile.completed .emperor-sub { color: rgba(218,165,32,0.6); }
+.emperor-completed { color: #86efac; font-size: 10px; margin-top: 2px; }
+
+/* === QUIZ === */
+#quiz-screen {
+  background: radial-gradient(ellipse at top center, #2A1A10, #1A0A00);
+  padding: 8px 14px;
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.quiz-header { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.btn-back {
+  padding: 6px 8px; background: rgba(139,0,0,0.4); border-radius: 8px;
+  border: 1px solid rgba(218,165,32,0.24); color: #DAA520; font-size: 16px;
+  cursor: pointer; line-height: 1;
+}
+.quiz-level-badge {
+  padding: 4px 8px; background: #8B0000; border-radius: 16px;
+  border: 1px solid rgba(218,165,32,0.4); color: #DAA520;
+  font-size: 10px; font-weight: bold; letter-spacing: 1px;
+}
+.quiz-diff-badge {
+  padding: 4px 8px; border-radius: 16px; font-size: 10px; font-weight: bold;
+  margin-left: auto;
+}
+.diff-easy { background: rgba(34,197,94,0.16); border: 1px solid rgba(34,197,94,0.6); color: #22c55e; }
+.diff-medium { background: rgba(249,115,22,0.16); border: 1px solid rgba(249,115,22,0.6); color: #f97316; }
+.diff-hard { background: rgba(239,68,68,0.16); border: 1px solid rgba(239,68,68,0.6); color: #ef4444; }
+.timer-circle {
+  width: 40px; height: 40px; position: relative; flex-shrink: 0; margin-left: 6px;
+}
+.timer-svg { width: 40px; height: 40px; transform: rotate(-90deg); }
+.timer-bg { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 4; }
+.timer-progress { fill: none; stroke: #DAA520; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke 0.3s; }
+.timer-text {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  font-size: 14px; font-weight: bold; color: #DAA520;
+}
+.timer-danger .timer-progress { stroke: #ef4444; }
+.timer-danger .timer-text { color: #ef4444; }
+
+.progress-bar { height: 4px; background: rgba(255,255,255,0.08); border-radius: 4px; margin: 6px 0; flex-shrink: 0; overflow: hidden; }
+.progress-fill { height: 100%; background: #DAA520; border-radius: 4px; transition: width 0.4s; }
+
+.quiz-content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.question-box {
+  width: 100%; padding: 12px 14px; background: rgba(139,0,0,0.24);
+  border-radius: 12px; border: 1px solid rgba(218,165,32,0.32);
+  text-align: center; font-size: 16px; font-weight: 600; line-height: 1.3;
+  margin-bottom: 10px;
+}
+
+.option-btn {
+  display: flex; align-items: center; width: 100%; padding: 11px 12px;
+  background: #2A1A10; border-radius: 10px;
+  border: 1.5px solid rgba(218,165,32,0.32); cursor: pointer;
+  margin-bottom: 7px; transition: all 0.3s;
+}
+.option-btn.eliminated { background: transparent; border-color: rgba(255,255,255,0.08); cursor: default; }
+.option-btn.eliminated .option-label { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.08); color: rgba(255,255,255,0.15); }
+.option-btn.eliminated .option-text { color: rgba(255,255,255,0.15); text-decoration: line-through; }
+.option-btn.preselected { background: rgba(218,165,32,0.16); border: 2.5px solid #DAA520; box-shadow: 0 0 12px rgba(218,165,32,0.2); }
+.option-btn.preselected .option-label { background: rgba(218,165,32,0.24); border-color: #DAA520; }
+.option-btn.dimmed { background: rgba(26,10,0,0.8); border-color: rgba(255,255,255,0.06); }
+.option-btn.dimmed .option-label { color: rgba(255,255,255,0.24); }
+.option-btn.dimmed .option-text { color: rgba(255,255,255,0.24); }
+.option-btn.correct { background: rgba(34,197,94,0.24); border-color: #22c55e; }
+.option-btn.wrong { background: rgba(239,68,68,0.24); border-color: #ef4444; }
+.option-btn.oracle-hint { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.6); }
+
+.option-label {
+  width: 30px; height: 30px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  background: rgba(139,0,0,0.7); border: 1px solid rgba(218,165,32,0.47);
+  color: #DAA520; font-weight: bold; font-size: 14px;
+}
+.option-text { margin-left: 10px; font-size: 14px; flex: 1; line-height: 1.2; }
+.option-icon { font-size: 18px; flex-shrink: 0; margin-left: 6px; }
+
+/* Pulsante CONFERMI */
+.confirm-btn {
+  width: 100%; padding: 12px; border-radius: 10px; text-align: center;
+  font-size: 18px; font-weight: bold; letter-spacing: 3px; cursor: pointer;
+  margin-top: 2px; margin-bottom: 4px; border: 2px solid;
+  animation: pulse-confirm 0.8s ease-in-out infinite alternate;
+}
+@keyframes pulse-confirm {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(1.03); opacity: 1; }
+}
+
+/* Lifelines */
+.lifelines { display: flex; justify-content: center; gap: 12px; padding: 4px 0; flex-shrink: 0; }
+.lifeline-btn {
+  padding: 6px 12px; border-radius: 10px; text-align: center;
+  cursor: pointer; transition: all 0.3s;
+}
+.lifeline-btn.enabled { background: rgba(139,0,0,0.7); border: 1px solid rgba(218,165,32,0.6); }
+.lifeline-btn.used { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); opacity: 0.3; cursor: default; }
+.lifeline-icon { font-size: 20px; }
+.lifeline-btn.enabled .lifeline-icon { color: #DAA520; }
+.lifeline-btn.used .lifeline-icon { color: rgba(255,255,255,0.24); }
+.lifeline-label { font-size: 10px; margin-top: 2px; }
+.lifeline-btn.enabled .lifeline-label { color: #DAA520; }
+.lifeline-btn.used .lifeline-label { color: rgba(255,255,255,0.24); }
+.lifeline-used-tag { color: #ef4444; font-size: 8px; margin-top: 1px; }
+
+/* === RISULTATO === */
+#result-screen {
+  background: radial-gradient(ellipse at center, #2A1A10, #1A0A00);
+  justify-content: center; align-items: center; padding: 24px;
+  padding-top: calc(24px + env(safe-area-inset-top));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+#result-screen.emperor-bg { background: radial-gradient(ellipse at center, #3A1A00, #1A0A00); }
+.result-level-badge {
+  padding: 6px 14px; background: rgba(27,67,50,0.6); border-radius: 20px;
+  border: 1px solid rgba(34,197,94,0.4); color: #86efac;
+  font-size: 13px; font-weight: bold; letter-spacing: 1px; margin-bottom: 12px;
+}
+.result-header { font-size: 32px; font-weight: bold; letter-spacing: 4px; margin-bottom: 20px; }
+.result-win { color: #DAA520; }
+.result-lose { color: #ef4444; }
+.result-emoji { font-size: 64px; margin-bottom: 12px; animation: result-bounce 0.8s cubic-bezier(0.34,1.56,0.64,1) forwards; transform: scale(0); }
+@keyframes result-bounce { to { transform: scale(1); } }
+.result-title-box {
+  padding: 10px 20px; border-radius: 12px; border: 2px solid #DAA520;
+  background: linear-gradient(90deg, rgba(139,0,0,0.8), #8B0000, rgba(139,0,0,0.8));
+  margin-bottom: 18px; animation: result-bounce 0.8s cubic-bezier(0.34,1.56,0.64,1) 0.1s forwards; transform: scale(0);
+}
+.result-title-box.emperor { box-shadow: 0 0 20px rgba(218,165,32,0.32); }
+.result-title-text { color: #DAA520; font-weight: bold; letter-spacing: 2px; font-size: 20px; }
+.result-title-box.emperor .result-title-text { font-size: 24px; }
+.result-score { font-size: 18px; color: rgba(255,255,255,0.8); margin-bottom: 6px; }
+.stars { display: flex; gap: 2px; margin-bottom: 28px; }
+.star { font-size: 22px; }
+.star.on { color: #DAA520; }
+.star.off { color: rgba(255,255,255,0.15); }
+.result-buttons { display: flex; gap: 14px; }
+.result-btn {
+  height: 48px; padding: 0 20px; display: flex; align-items: center; gap: 6px;
+  background: #8B0000; border: 2px solid #DAA520; border-radius: 8px;
+  color: #DAA520; font-size: 15px; font-weight: bold; letter-spacing: 1px;
+  cursor: pointer; font-family: inherit;
+}
+.result-btn:active { transform: scale(0.96); }
+
+/* Schermi molto piccoli (iPhone SE) */
+@media (max-height: 700px) {
+  .map-title { font-size: 20px; }
+  .map-header { padding: 4px 12px 0; }
+  .pyramid { gap: 4px; padding: 6px 10px; }
+  .level-tile { padding: 8px 12px; }
+  .level-num { width: 24px; height: 24px; font-size: 11px; }
+  .level-name { font-size: 12px; margin-left: 10px; }
+  .emperor-tile { padding: 8px; }
+  .emperor-icon { font-size: 18px; }
+  .emperor-name { font-size: 11px; }
+  .question-box { padding: 10px; font-size: 15px; margin-bottom: 8px; }
+  .option-btn { padding: 9px 10px; margin-bottom: 5px; }
+  .option-label { width: 26px; height: 26px; font-size: 12px; }
+  .option-text { font-size: 13px; }
+  .confirm-btn { padding: 10px; font-size: 16px; }
+  .result-emoji { font-size: 52px; }
+  .result-header { font-size: 28px; margin-bottom: 14px; }
+}
+
+/* Schermi grandi (iPhone Pro Max / iPad) */
+@media (min-height: 900px) {
+  .pyramid { gap: 7px; }
+  .level-tile { padding: 13px 16px; }
+  .question-box { font-size: 18px; padding: 16px; }
+  .option-btn { padding: 14px; margin-bottom: 9px; }
+  .option-text { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+
+<div class="music-toggle off" id="music-toggle" onclick="toggleMusic()">&#9835;</div>
+
+<!-- === MAPPA LIVELLI === -->
+<div id="map-screen" class="screen active">
+  <div class="map-header">
+    <div class="map-title">ROMA AETERNA</div>
+    <div class="map-divider"></div>
+    <div class="map-subtitle">Scala la piramide del potere</div>
+  </div>
+  <div class="pyramid" id="pyramid"></div>
+</div>
+
+<!-- === QUIZ === -->
+<div id="quiz-screen" class="screen">
+  <div class="quiz-header">
+    <div class="btn-back" id="btn-back">&larr;</div>
+    <div class="quiz-level-badge" id="quiz-level-name"></div>
+    <div class="quiz-diff-badge" id="quiz-diff-badge"></div>
+    <div class="timer-circle" id="timer-circle">
+      <svg class="timer-svg" viewBox="0 0 48 48">
+        <circle class="timer-bg" cx="24" cy="24" r="20"/>
+        <circle class="timer-progress" id="timer-progress" cx="24" cy="24" r="20" stroke-dasharray="125.66" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-text" id="timer-text">30</div>
+    </div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+  <div class="quiz-content" id="quiz-content"></div>
+  <div class="lifelines" id="lifelines"></div>
+</div>
+
+<!-- === RISULTATO === -->
+<div id="result-screen" class="screen"></div>
+
+<script>
+// === DATI ===
+const LEVELS = [
+  {name:'Recluta',number:1},{name:'Legionario',number:2},{name:'Veterano',number:3},
+  {name:'Optio',number:4},{name:'Centurione',number:5},{name:'Primus Pilus',number:6},
+  {name:'Tribuno',number:7},{name:'Pretore',number:8},{name:'Console',number:9},
+  {name:'Imperatore',number:10}
+];
+
+const QUESTIONS = [
+  {text:"Secondo la tradizione, in che anno fu fondata Roma?", options:["653 a.C.","753 a.C.","853 a.C.","553 a.C."], correct:1},
+  {text:"Chi furono i leggendari fondatori di Roma?", options:["Enea e Anchise","Cesare e Pompeo","Romolo e Remo","Muzio Scevola e Orazio Coclite"], correct:2},
+  {text:"Quale famoso condottiero cartaginese attraverso\u0300 le Alpi con gli elefanti per attaccare Roma?", options:["Asdrubale","Amilcare","Annibale","Magone"], correct:2},
+  {text:"In quale battaglia Giulio Cesare sconfisse definitivamente Vercingetorige?", options:["Farsalo","Canne","Alesia","Zama"], correct:2},
+  {text:"Chi fu il primo imperatore romano?", options:["Giulio Cesare","Augusto","Tiberio","Nerone"], correct:1},
+  {text:"Quale imperatore fece costruire il Colosseo?", options:["Nerone","Traiano","Vespasiano","Adriano"], correct:2},
+  {text:"In che anno cadde l\u2019Impero Romano d\u2019Occidente?", options:["376 d.C.","410 d.C.","455 d.C.","476 d.C."], correct:3},
+  {text:"Quale tribuno della plebe fu assassinato nel 133 a.C. per le sue riforme agrarie?", options:["Gaio Gracco","Tiberio Gracco","Marco Livio Druso","Publio Clodio Pulcro"], correct:1},
+  {text:"Quale imperatore divise l\u2019Impero Romano in Tetrarchia nel 293 d.C.?", options:["Costantino","Diocleziano","Teodosio","Aureliano"], correct:1},
+  {text:"Quale legge romana del 287 a.C. rese i plebisciti vincolanti per tutti i cittadini, inclusi i patrizi?", options:["Lex Canuleia","Lex Ogulnia","Lex Hortensia","Lex Villia Annalis"], correct:2}
+];
+
+const LABELS = ['A','B','C','D'];
+const TITLES = [
+  [10,'IMPERATORE DI ROMA','\u{1F451}'],
+  [9,'Console','\u{1F3DB}'],
+  [7,'Senatore','\u{1F4DC}'],
+  [5,'Centurione','\u2694\uFE0F'],
+  [3,'Legionario','\u{1F6E1}\uFE0F'],
+  [0,'Appena Arruolato','\u{1F530}']
+];
+
+// === AUDIO ===
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTapSound() {
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(800, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.08);
+  gain.gain.setValueAtTime(0.3, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + 0.12);
+}
+
+function playConfirmSound() {
+  const ctx = getAudioCtx();
+  // Doppia nota ascendente tipo "conferma epica"
+  [0, 0.08].forEach((delay, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'square';
+    const freq = idx === 0 ? 523 : 784; // Do5 -> Sol5
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(0.25, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.15);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + 0.15);
+  });
+}
+
+function playCorrectSound() {
+  const ctx = getAudioCtx();
+  [0, 0.1, 0.2].forEach((delay, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'triangle';
+    const freqs = [523, 659, 784]; // Do-Mi-Sol
+    osc.frequency.setValueAtTime(freqs[idx], ctx.currentTime + delay);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.2);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + 0.2);
+  });
+}
+
+function playStartSound() {
+  const ctx = getAudioCtx();
+  // Fanfara romana: triade ascendente con ottoni (Re-La-Re ottava)
+  const notes = [146.83, 220, 293.66, 440, 587.33]; // Re3-La3-Re4-La4-Re5
+  notes.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sawtooth';
+    filter.type = 'lowpass';
+    filter.frequency.value = 1200;
+    filter.Q.value = 1;
+    const delay = idx * 0.12;
+    const vol = 0.2 - idx * 0.02;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(0, ctx.currentTime + delay);
+    gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + delay + 0.05);
+    gain.gain.setValueAtTime(vol, ctx.currentTime + delay + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.4);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + 0.45);
+  });
+}
+
+function playLifelineSound() {
+  const ctx = getAudioCtx();
+  // Suono mistico/magico: arpeggio discendente con riverbero shimmer
+  const notes = [784, 659, 523, 440]; // Sol5-Mi5-Do5-La4
+  notes.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sine';
+    filter.type = 'highpass';
+    filter.frequency.value = 300;
+    const delay = idx * 0.1;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+    // Vibrato leggero
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.value = 6;
+    lfoGain.gain.value = 8;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    lfo.start(ctx.currentTime + delay);
+    lfo.stop(ctx.currentTime + delay + 0.6);
+    gain.gain.setValueAtTime(0, ctx.currentTime + delay);
+    gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + delay + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.55);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + 0.6);
+  });
+}
+
+function playWrongSound() {
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(200, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.3);
+  gain.gain.setValueAtTime(0.25, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + 0.35);
+}
+
+// === MUSICA DI SOTTOFONDO — MP3 ===
+let musicPlaying = false;
+const bgMusic = new Audio('music.mp3');
+bgMusic.loop = true;
+bgMusic.volume = 0.4;
+
+function toggleMusic() {
+  const btn = document.getElementById('music-toggle');
+  if (musicPlaying) {
+    bgMusic.pause();
+    musicPlaying = false;
+    btn.classList.add('off');
+  } else {
+    bgMusic.play();
+    musicPlaying = true;
+    btn.classList.remove('off');
+  }
+}
+
+// === STATO ===
+let completed = new Array(10).fill(false);
+let currentLevel = 0;
+let currentQ = 0, score = 0, answered = false, gameOver = false, won = false;
+let timeLeft = 30, timerInterval = null;
+let preSelected = null, awaitingConfirm = false;
+let senatUsed = false, oracleUsed = false, eliminatedOpts = new Set(), oracleActive = false;
+
+// === UTILITY ===
+function getLevelState(i) {
+  if (completed[i]) return 'completed';
+  if (i === 0 || completed[i-1]) return 'available';
+  return 'locked';
+}
+function getTitle(s) { for (const [min,t] of TITLES) if (s >= min) return t; return TITLES[5]; }
+function diffLabel(q) { return q < 3 ? 'FACILE' : q < 7 ? 'MEDIA' : 'DIFFICILE'; }
+function diffClass(q) { return q < 3 ? 'diff-easy' : q < 7 ? 'diff-medium' : 'diff-hard'; }
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// === MAPPA ===
+function renderMap() {
+  const p = document.getElementById('pyramid');
+  p.innerHTML = '';
+
+  // Imperatore in cima
+  const state9 = getLevelState(9);
+  const emp = document.createElement('div');
+  emp.className = 'emperor-tile ' + state9;
+  emp.innerHTML = `
+    <div class="emperor-icon">${state9 === 'locked' ? '\u{1F512}' : '\u{1F451}'}</div>
+    <div class="emperor-name">IMPERATORE</div>
+    <div class="emperor-sub">Livello 10</div>
+    ${state9 === 'completed' ? '<div class="emperor-completed">\u2714 Completato</div>' : ''}
+    ${state9 === 'available' ? '<div style="color:#DAA520;font-size:16px;margin-top:2px">\u25B6</div>' : ''}
+  `;
+  if (state9 !== 'locked') emp.onclick = () => startQuiz(9);
+  p.appendChild(emp);
+
+  // Livelli 9 -> 1 (indici 8 -> 0)
+  for (let i = 8; i >= 0; i--) {
+    const state = getLevelState(i);
+    const widthPct = 100 - (i * 6.5);
+    const tile = document.createElement('div');
+    tile.className = 'level-tile ' + state;
+    tile.style.width = widthPct + '%';
+
+    let iconHtml;
+    if (state === 'locked') iconHtml = '\u{1F512}';
+    else if (state === 'completed') iconHtml = '\u2714\uFE0F';
+    else iconHtml = '\u25B6';
+
+    tile.innerHTML = `
+      <div class="level-num">${LEVELS[i].number}</div>
+      <div class="level-name">${LEVELS[i].name.toUpperCase()}</div>
+      <div class="level-icon">${iconHtml}</div>
+    `;
+    if (state !== 'locked') tile.onclick = () => startQuiz(i);
+    p.appendChild(tile);
+  }
+}
+
+// === QUIZ ===
+function startQuiz(levelIndex) {
+  currentLevel = levelIndex;
+  currentQ = 0; score = 0; answered = false; gameOver = false; won = false;
+  preSelected = null; awaitingConfirm = false;
+  senatUsed = false; oracleUsed = false; eliminatedOpts = new Set(); oracleActive = false;
+  showScreen('quiz-screen');
+  document.getElementById('quiz-level-name').textContent = LEVELS[levelIndex].name.toUpperCase();
+  playStartSound();
+  renderQuestion();
+  startTimer();
+}
+
+function renderQuestion() {
+  const q = QUESTIONS[currentQ];
+  const content = document.getElementById('quiz-content');
+
+  // Diff badge
+  const diffBadge = document.getElementById('quiz-diff-badge');
+  diffBadge.textContent = `${currentQ+1}/10  ${diffLabel(currentQ)}`;
+  diffBadge.className = 'quiz-diff-badge ' + diffClass(currentQ);
+
+  // Progress
+  document.getElementById('progress-fill').style.width = (currentQ/10*100) + '%';
+
+  // Question + options
+  let html = `<div class="question-box">${q.text}</div>`;
+  for (let i = 0; i < 4; i++) {
+    let cls = 'option-btn';
+    if (eliminatedOpts.has(i)) cls += ' eliminated';
+    else if (answered) {
+      if (i === q.correct) cls += ' correct';
+      else if (i === preSelected) cls += ' wrong';
+    } else if (awaitingConfirm) {
+      if (i === preSelected) cls += ' preselected';
+      else cls += ' dimmed';
+    } else if (oracleActive && i === q.correct) {
+      cls += ' oracle-hint';
+    }
+
+    let iconHtml = '';
+    if (answered && i === q.correct) iconHtml = '<div class="option-icon">\u2705</div>';
+    if (answered && i === preSelected && i !== q.correct) iconHtml = '<div class="option-icon">\u274C</div>';
+
+    html += `<div class="${cls}" data-idx="${i}" onclick="selectAnswer(${i})">
+      <div class="option-label">${LABELS[i]}</div>
+      <div class="option-text">${q.options[i]}</div>
+      ${iconHtml}
+    </div>`;
+  }
+
+  // Confirm button
+  if (awaitingConfirm && !answered) {
+    const cColor = confirmColor();
+    html += `<div class="confirm-btn" onclick="confirmAnswer()" style="color:${cColor};border-color:${cColor};background:${cColor}20;animation-duration:${pulseDuration()}ms">CONFERMI?</div>`;
+  }
+
+  content.innerHTML = html;
+  renderLifelines();
+}
+
+function confirmColor() {
+  if (timeLeft > 15) return '#eab308';
+  if (timeLeft > 8) return '#f97316';
+  if (timeLeft > 3) return '#ef4444';
+  return '#ff0000';
+}
+function pulseDuration() {
+  if (timeLeft > 15) return 1200;
+  if (timeLeft > 8) return 800;
+  if (timeLeft > 3) return 500;
+  return 250;
+}
+
+function renderLifelines() {
+  const ll = document.getElementById('lifelines');
+  ll.innerHTML = `
+    <div class="lifeline-btn ${senatUsed ? 'used' : 'enabled'}" onclick="${senatUsed || answered ? '' : 'useSenato()'}">
+      <div class="lifeline-icon">\u{1F3DB}\uFE0F</div>
+      <div class="lifeline-label">Chiedi al Senato</div>
+      ${senatUsed ? '<div class="lifeline-used-tag">USATO</div>' : ''}
+    </div>
+    <div class="lifeline-btn ${oracleUsed ? 'used' : 'enabled'}" onclick="${oracleUsed || answered ? '' : 'useOracolo()'}">
+      <div class="lifeline-icon">\u2728</div>
+      <div class="lifeline-label">Consulta l'Oracolo</div>
+      ${oracleUsed ? '<div class="lifeline-used-tag">USATO</div>' : ''}
+    </div>
+  `;
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  timeLeft = 30;
+  updateTimerDisplay();
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerDisplay();
+    if (awaitingConfirm && !answered) renderQuestion();
+    if (timeLeft <= 0) {
+      clearInterval(timerInterval);
+      onTimeUp();
+    }
+  }, 1000);
+}
+
+function updateTimerDisplay() {
+  const circ = 2 * Math.PI * 20;
+  const offset = circ * (1 - timeLeft/30);
+  const prog = document.getElementById('timer-progress');
+  const txt = document.getElementById('timer-text');
+  const circle = document.getElementById('timer-circle');
+  prog.style.strokeDashoffset = offset;
+  txt.textContent = timeLeft;
+  if (timeLeft <= 5) circle.classList.add('timer-danger');
+  else circle.classList.remove('timer-danger');
+}
+
+function selectAnswer(i) {
+  if (answered || eliminatedOpts.has(i)) return;
+  if (timeLeft <= 1) { confirmDirectly(i); return; }
+  playTapSound();
+  preSelected = i;
+  awaitingConfirm = true;
+  renderQuestion();
+}
+
+function confirmAnswer() {
+  if (answered || preSelected === null) return;
+  confirmDirectly(preSelected);
+}
+
+function confirmDirectly(i) {
+  if (answered) return;
+  playConfirmSound();
+  clearInterval(timerInterval);
+  answered = true;
+  awaitingConfirm = false;
+  const correct = QUESTIONS[currentQ].correct;
+  if (i === correct) {
+    score++;
+    if (currentQ === 9) { won = true; gameOver = true; }
+    setTimeout(playCorrectSound, 300);
+  } else {
+    gameOver = true;
+    setTimeout(playWrongSound, 300);
+  }
+  preSelected = i;
+  renderQuestion();
+  setTimeout(nextStep, 1500);
+}
+
+function onTimeUp() {
+  if (answered) return;
+  answered = true; gameOver = true;
+  awaitingConfirm = false;
+  renderQuestion();
+  setTimeout(nextStep, 1500);
+}
+
+function nextStep() {
+  if (gameOver) {
+    if (won) completed[currentLevel] = true;
+    showResult();
+  } else {
+    currentQ++;
+    answered = false; preSelected = null; awaitingConfirm = false;
+    eliminatedOpts = new Set(); oracleActive = false;
+    renderQuestion();
+    startTimer();
+  }
+}
+
+function useSenato() {
+  if (senatUsed || answered) return;
+  playLifelineSound();
+  senatUsed = true;
+  const correct = QUESTIONS[currentQ].correct;
+  const wrong = [0,1,2,3].filter(i => i !== correct);
+  for (let j = wrong.length - 1; j > 0; j--) { const k = Math.floor(Math.random()*(j+1)); [wrong[j],wrong[k]]=[wrong[k],wrong[j]]; }
+  eliminatedOpts = new Set([wrong[0], wrong[1]]);
+  if (preSelected !== null && eliminatedOpts.has(preSelected)) {
+    preSelected = null; awaitingConfirm = false;
+  }
+  renderQuestion();
+}
+
+function useOracolo() {
+  if (oracleUsed || answered) return;
+  playLifelineSound();
+  oracleUsed = true; oracleActive = true;
+  renderQuestion();
+}
+
+// === RISULTATO ===
+function showResult() {
+  clearInterval(timerInterval);
+  const screen = document.getElementById('result-screen');
+  const [,title,emoji] = getTitle(score);
+  const isEmperor = score === 10;
+  screen.className = 'screen active' + (isEmperor ? ' emperor-bg' : '');
+
+  let html = '';
+  if (won) {
+    html += `<div class="result-level-badge">${LEVELS[currentLevel].name.toUpperCase()} COMPLETATO!</div>`;
+  }
+  html += `<div class="result-header ${won ? 'result-win' : 'result-lose'}">${won ? 'VICTORIA!' : 'GAME OVER'}</div>`;
+  html += `<div class="result-emoji">${emoji}</div>`;
+  html += `<div class="result-title-box${isEmperor ? ' emperor' : ''}"><div class="result-title-text">${title}</div></div>`;
+  html += `<div class="result-score">Risposte corrette: ${score}/10</div>`;
+  html += '<div class="stars">';
+  for (let i = 0; i < 10; i++) html += `<div class="star ${i < score ? 'on' : 'off'}">\u2605</div>`;
+  html += '</div>';
+  html += `<div class="result-buttons">
+    <button class="result-btn" onclick="goMap()">\u{1F5FA}\uFE0F MAPPA</button>
+    <button class="result-btn" onclick="startQuiz(${currentLevel})">\u{1F504} RIPROVA</button>
+  </div>`;
+  screen.innerHTML = html;
+  showScreen('result-screen');
+}
+
+function goMap() {
+  showScreen('map-screen');
+  renderMap();
+}
+
+// === BACK ===
+document.getElementById('btn-back').onclick = () => {
+  clearInterval(timerInterval);
+  goMap();
+};
+
+// === INIT ===
+renderMap();
+</script>
+</body>
+</html>
